@@ -375,17 +375,20 @@ int main(int argc,char** argv){
    assert(can.sent.back()[2]==0x0C);
    can.rx.push_back({0x7E8,{4,0x41,0x0C,0,0,0,0,0}});
    nowMs=10301;loop();
-   assert(vehicleData["engine_rpm"]==0 && vehicleData["vehicle_speed"].isNull());
    nowMs=10405;loop();assert(can.sent.back()[2]==0x0D);
    can.rx.push_back({0x7EA,{3,0x41,0x0D,42,0,0,0,0}});
-   nowMs=10406;loop();assert(vehicleData["vehicle_speed"]==42);
+   nowMs=10406;loop();
    nowMs=10510;loop();assert(can.sent.back()[2]==0x05);
    can.rx.push_back({0x7E8,{3,0x41,0x05,120,0,0,0,0}});
    nowMs=10511;loop();
-   assert(vehicleData["coolant_temp"]==80);
    assert(Obd.responseId(0x0C)==0x7E8 && Obd.responseId(0x0D)==0x7EA);
-   assert(CanStats.telemetry==3 && dataArray.size()==1);
-   std::cout<<"Multi-ECU speed, stopped engine RPM and coolant in one JSON record passed\n";
+   assert(CanStats.telemetry==3 && dataArray.size()==3);
+   assert(dataArray[0]["engine_rpm"]==0);
+   assert(dataArray[1]["vehicle_speed"]==42);
+   assert(dataArray[2]["coolant_temp"]==80);
+   for(JsonObjectConst row:dataArray)
+    assert(row.size()==2 && row["time"].is<const char*>());
+   std::cout<<"Multi-ECU RPM, speed and coolant each retained with their receipt time\n";
    return 0;
   }
   if(scenario.find("startup-gps-")==0 || scenario=="startup-no-fix-periodic-gps" ||

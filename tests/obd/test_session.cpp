@@ -5,6 +5,29 @@ using namespace bg770a;
 int main() {
  uint8_t p=99;
  uint8_t bitmap[]={6,0x41,0,0,0x18,0,1,0}; // RPM, speed, continuation
+ {
+  ObdSession multi(false,false,ObdSession::Sources::PerPid);
+  assert(multi.next(0,p) && p==0);
+  uint8_t empty[]={6,0x41,0,0,0,0,0,0};
+  multi.accept(0x7EA,empty,8,1);
+  multi.accept(0x7E8,bitmap,8,199);
+  assert(multi.waiting() && multi.support(0x20)==Support::Supported);
+  assert(!multi.accept(0x7EB,bitmap,8,200) && !multi.acceptedFrame());
+  assert(!multi.takeTimeout() && multi.next(200,p) && p==0x20);
+  empty[2]=0x20;
+  multi.accept(0x7E8,empty,8,201);
+  multi.tick(400);
+  assert(!multi.next(400,p));
+  assert(multi.next(401,p) && p==0x0C);
+  uint8_t rpm[]={4,0x41,0x0C,0,0,0,0,0};
+  assert(multi.accept(0x7E8,rpm,8,402));
+  assert(multi.next(502,p) && p==0x0D);
+  uint8_t speed[]={3,0x41,0x0D,42,0,0,0,0};
+  assert(multi.accept(0x7EA,speed,8,503));
+  assert(multi.next(603,p) && p==0x0C);
+  assert(!multi.accept(0x7EA,rpm,8,604) && multi.rejection()==ObdSession::Reject::Ecu);
+  assert(multi.accept(0x7E8,rpm,8,605));
+ }
  ObdSession s;
  assert(s.support(0x0C)==Support::Unknown);
  assert(s.next(0,p)&&p==0);

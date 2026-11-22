@@ -243,6 +243,7 @@ static size_t logCount(const std::string& token) {
  return result;
 }
 static void runConcurrentStartup(bool hasFix,bool rejectGps=false,bool rejectFirstObd=false) {
+ initCAN();
  Services.ntpEnabled=false;Services.gnssEnabled=true;sendResult=true;
  Services.clock.seedFallback(1793968496LL,Services.now(0));rejectGpsOnly=rejectGps;rejectInitialObd=rejectFirstObd;
  std::size_t atOffset=0,canOffset=0;
@@ -360,6 +361,33 @@ int main(int argc,char** argv){
  // upload. The startup-obd-* scenarios exercise that full preceding stage.
  if(argc>1) {
   const std::string scenario=argv[1];
+  if(scenario=="multi-ecu-obd") {
+   initCAN();
+   Services.ntpEnabled=false;Services.gnssEnabled=false;
+   Services.clock.seedFallback(1735689599LL,Services.now(0));
+   loop();nowMs=10000;loop();assert(can.sent.back()[2]==0);
+   // Synthetic functional responses, with speed supplied by a second ECU.
+   can.rx.push_back({0x7EA,{6,0x41,0,0,0x08,0,0,0}});
+   can.rx.push_back({0x7E8,{6,0x41,0,0x08,0x10,0,0,0}});
+   nowMs=10005;loop();
+   assert(CanStats.bitmaps==2 && dataArray.size()==0 && Obd.waiting());
+   nowMs=10200;loop();nowMs=10300;loop();
+   assert(can.sent.back()[2]==0x0C);
+   can.rx.push_back({0x7E8,{4,0x41,0x0C,0,0,0,0,0}});
+   nowMs=10301;loop();
+   assert(vehicleData["engine_rpm"]==0 && vehicleData["vehicle_speed"].isNull());
+   nowMs=10405;loop();assert(can.sent.back()[2]==0x0D);
+   can.rx.push_back({0x7EA,{3,0x41,0x0D,42,0,0,0,0}});
+   nowMs=10406;loop();assert(vehicleData["vehicle_speed"]==42);
+   nowMs=10510;loop();assert(can.sent.back()[2]==0x05);
+   can.rx.push_back({0x7E8,{3,0x41,0x05,120,0,0,0,0}});
+   nowMs=10511;loop();
+   assert(vehicleData["coolant_temp"]==80);
+   assert(Obd.responseId(0x0C)==0x7E8 && Obd.responseId(0x0D)==0x7EA);
+   assert(CanStats.telemetry==3 && dataArray.size()==1);
+   std::cout<<"Multi-ECU speed, stopped engine RPM and coolant in one JSON record passed\n";
+   return 0;
+  }
   if(scenario.find("startup-gps-")==0 || scenario=="startup-no-fix-periodic-gps" ||
      scenario=="startup-no-fix-no-network" || scenario=="startup-ntp-first" ||
      scenario=="gps-observability" || scenario=="gps-upload-failures" || scenario=="gps-command-timeout-log") {
@@ -1366,9 +1394,10 @@ int main(int argc,char** argv){
 source=source.replace('FIELD_ID',str(observed_rx['id'])).replace('FIELD_BYTES',','.join(str(n) for n in observed_rx['bytes'])).replace('FIELD_MILLIS',str(observed_rx['millis']))
 include=pathlib.Path(os.environ.get('ARDUINOJSON_INCLUDE',root/'.pio/libdeps/seeed_wio_bg770a/ArduinoJson/src'))
 with tempfile.TemporaryDirectory() as tmp:
-    cpp=pathlib.Path(tmp)/'sketch.cpp';exe=pathlib.Path(tmp)/'sketch';cpp.write_text(source)
+    cpp=pathlib.Path(tmp)/'sketch.cpp';exe=pathlib.Path(tmp)/('sketch.exe' if os.name=='nt' else 'sketch');cpp.write_text(source)
     subprocess.run([os.environ.get('CXX','c++'),'-std=c++17','-Wall','-Wextra','-Werror','-Wno-deprecated-declarations','-pedantic','-fsanitize=undefined','-I'+str(root/'src'),'-I'+str(include),'-I'+str(root/'tests/gnss/fixtures/test-support'),'-I'+str(root/'tests/gnss/fixtures/upstream/src'),str(cpp),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
+    subprocess.run([str(exe),'multi-ecu-obd'],check=True)
     failures=[]
     for scenario in os.environ.get('SKETCH_SCENARIOS','response-receipt-times unsynced-retention periodic-gps-backlog startup-obd-early-fix startup-obd-no-fix startup-obd-gps-rejected startup-obd-first-rejected startup-obd-no-ecu gps-observability gps-upload-failures gps-payload-prefix gps-command-timeout-log qntp-utc-metadata zero-records startup-gps-delayed-fix startup-gps-first startup-gps-only startup-gps-no-fix startup-no-fix-periodic-gps startup-no-fix-no-network startup-gps-recovery startup-ntp-first bounded-send-prefix bounded-backlog-drain registration-resumes-send cellular-network-wait cellular-unavailable unsynced-wake dtc-deadline missing-bitmap empty-and-400 heartbeat-hourly heartbeat-retry heartbeat-unsynced heartbeat-independent-cadence heartbeat-registration heartbeat-pending-can heartbeat-keeps-polling heartbeat-offline-polling heartbeat-startup-ready heartbeat-startup-unsynced heartbeat-startup-identity heartbeat-startup-lte-backlog heartbeat-startup-retry heartbeat-gps-rejection heartbeat-sleep-deadline config-failure pending-socket pending-clock-identity uart-failure verbose-diagnostics field-padded synthetic-padded-values utc-continuity utc-true-wrap').split():
         if subprocess.run([str(exe),scenario]).returncode: failures.append(scenario)

@@ -83,7 +83,7 @@ static constexpr unsigned long ABORT_TIME = 1000 * 60 * 5; // ABORTが発生し�
 
 WioCAN can;
 static bg770a::TelemetryServices Services;
-static bg770a::ObdSession Obd(OBD_CAN_EXTENDED, OBD_ALLOW_UNKNOWN_PIDS);
+static bg770a::ObdSession Obd(OBD_CAN_EXTENDED, OBD_ALLOW_UNKNOWN_PIDS, bg770a::ObdSession::Sources::PerPid);
 static bool CanReady=false, HaveCanActivity=false, ModemSleeping=false, SynchronousModem=false;
 enum class StartupLocationState { Pending, Acquiring, Upload, Complete };
 static StartupLocationState StartupLocation=StartupLocationState::Pending;
@@ -1276,7 +1276,7 @@ void initCAN() {
   // Initialize CAN module
   trace("CAN-CONFIG");Serial.printf("rate_kbps=%u id_bits=%u request_id=0x%08lX UART=%u\n",unsigned(OBD_CAN_RATE==CAN_RATE_500?500:250),unsigned(OBD_CAN_EXTENDED?29:11),static_cast<unsigned long>(Obd.requestId()),unsigned(CAN_BAUDRATE));
   can.begin();
-  Obd=bg770a::ObdSession(OBD_CAN_EXTENDED, OBD_ALLOW_UNKNOWN_PIDS);
+  Obd=bg770a::ObdSession(OBD_CAN_EXTENDED, OBD_ALLOW_UNKNOWN_PIDS, bg770a::ObdSession::Sources::PerPid);
   DtcWaiting=false;DtcExpired=false;
   // Inherited default; verify the actual vehicle before selecting rate/ID width.
   if((CanReady=can.setCanRate(OBD_CAN_RATE))) {

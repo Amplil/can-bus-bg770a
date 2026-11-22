@@ -187,8 +187,8 @@ K-line or another non-CAN physical layer through software.
 
 Mode 01 bitmap discovery is bounded to PID 00 through A0 (six pages, following
 only advertised continuation bits), with at most three attempts per page. The A0 page is needed to preserve main's
-standard PID A6 odometer. The first valid PID 00 responder is selected for the
-boot; this does not identify its ECU role. Polling supports ten existing PIDs,
+standard PID A6 odometer. The cellular sketch combines the capability bits from
+all valid replies in each 200 ms discovery window. Polling supports ten existing PIDs,
 with explicit unknown-PID compatibility polling enabled by default (see field-regression
 follow-up below). Bit exclusions are unsupported; missing, negative and timed
 out responses remain unknown until a valid positive telemetry reply is observed.
@@ -311,9 +311,16 @@ gap). It does not probe transport, bitrate, diagnostic services or new PIDs. Unk
 is not converted to unsupported or assumed supported: only a matching positive
 response establishes observed support. Known bitmap exclusions are still skipped.
 Set `OBD_ALLOW_UNKNOWN_PIDS=0` for strict advertised/observed-only polling. Model
-coverage remains vehicle_unverified. The first validated responder (bitmap or
-telemetry) becomes the consistent ECU source; wrong ECU/PID/service/length and late
-responses are still rejected.
+coverage remains vehicle_unverified. Each telemetry PID keeps the source of its
+first valid value until CAN reinitialization. The CAN-RX log includes the CAN ID
+and PID for each accepted reading. Mode 03 uses the first overall
+responder, reported in `obd.response_id`.
+
+For the 2026 Prius, [Pelican's Prius parameter list](https://pelican.clutch.engineering/cars/toyota/prius/parameters)
+lists all ten of the sketch's Mode 01 PIDs for that model year. Its coverage is by
+model year and does not identify every Japanese trim or provide a BG770A capture.
+The `multi-ecu-obd` sketch test uses synthetic replies to verify speed, engine RPM
+and coolant temperature from two responders in one record.
 
 Queued PID requests and CAN configuration failures are now logged without device
 identity/payload values. Queued means UART submission, not an ECU acknowledgment.
